@@ -1,6 +1,85 @@
-# autotune.py
+# Autotune
 
-A Python CLI application for **automatic pitch correction (autotune)** of audio files.
+A Python application for **automatic pitch correction (autotune)** of audio files, usable both as a **CLI** and as a **desktop GUI companion for DAWs** (Ableton Live, etc.).
+
+> **Why a companion app and not a real-time plugin?** The pitch-detection
+> algorithm used here (pYIN) is too slow for real-time use inside a DAW, so
+> processing is done offline on audio clips. The GUI is built around a simple
+> drag & drop workflow with Ableton: drag a clip in, process, drag the result
+> back onto a track.
+>
+> A **real-time VST3 plugin** (C++/JUCE, insertable directly on an Ableton
+> track) is being developed in [`vst3/`](vst3/README.md) — see its README
+> for build and install instructions.
+
+---
+
+## Architecture
+
+The project contains **two independent implementations** of the same musical
+idea (snap the detected pitch to the nearest note of a key/scale), optimised
+for two different workflows:
+
+```
+                            ┌──────────────────────────────────────────┐
+                            │            Musical model                  │
+                            │  12 notes · 6 scales · nearest-note snap  │
+                            │  Python: autotune/core.py                 │
+                            │  C++:    vst3/src/Scales.h (mirror)       │
+                            └─────────────┬────────────────────────────┘
+                                          │
+            ┌─────────────────────────────┴─────────────────────────────┐
+            │                                                           │
+   OFFLINE — Python (clip-based)                              REAL-TIME — C++/JUCE (track insert)
+            │                                                           │
+┌───────────▼─────────────────┐                       ┌─────────────────▼────────────────┐
+│ autotune/core.py            │                       │ vst3/src/PluginProcessor         │
+│  DSP engine                 │                       │  VST3 audio callback             │
+│  · librosa pYIN (accurate,  │                       │  · PitchDetector.h               │
+│    slow, ~46 ms frames)     │                       │    simplified YIN, ~46 ms window │
+│  · nearest scale note       │                       │  · nearest scale note + one-pole │
+│  · overlap-add pitch shift  │                       │    glide (Retune Speed)          │
+│  · progress callbacks,      │                       │  · PitchShifter.h                │
+│    exceptions (no I/O UI)   │                       │    dual-tap delay line, ~20 ms   │
+└───────┬─────────────┬───────┘                       │    latency (host-compensated)    │
+        │             │                               └─────────────────┬────────────────┘
+┌───────▼──────┐ ┌────▼─────────────┐                 ┌─────────────────▼────────────────┐
+│ cli.py       │ │ gui.py (PySide6) │                 │ PluginEditor                     │
+│ python -m    │ │ drag & drop      │                 │ Key/Scale/Speed/Mix + detected-  │
+│ autotune     │ │ clip ↔ Ableton   │                 │ note readout                     │
+└──────────────┘ └──────────────────┘                 └──────────────────────────────────┘
+
+        Ableton workflow:                                    Ableton workflow:
+        export clip → process → drag result back             insert on track → sing → hear
+                                                             correction live
+```
+
+Why two implementations? The Python engine (pYIN + phase-vocoder shifting) is
+accurate but far too slow and block-oriented for a live audio callback; the
+C++ side trades some accuracy for guaranteed real-time behaviour. The note
+tables and scale definitions are kept identical on both sides.
+
+---
+
+## Project structure
+
+```
+Autotune_program/
+├── autotune/
+│   ├── __init__.py     # Package exports
+│   ├── __main__.py     # `python -m autotune` entry point
+│   ├── core.py         # DSP engine (pitch detection + correction)
+│   ├── cli.py          # Command-line interface
+│   └── gui.py          # PySide6 desktop GUI
+├── run_gui.py          # Double-click GUI launcher
+├── Autotune.bat        # Double-click launcher (no console window)
+├── tests/
+│   ├── test_core.py    # Unit + end-to-end tests for the DSP engine
+│   └── smoke_gui.py    # Headless GUI smoke test (run manually)
+├── vst3/               # Real-time VST3 plugin (C++/JUCE) — see vst3/README.md
+├── requirements.txt
+└── README.md
+```
 
 ---
 
@@ -15,73 +94,77 @@ A Python CLI application for **automatic pitch correction (autotune)** of audio 
 | `soundfile` | 0.12.0 | WAV output file writing |
 | `scipy` | 1.11.0 | Correction curve smoothing |
 | `numpy` | 1.24.0 | Numerical signal processing |
-
----
+| `PySide6` | 6.5.0 | Desktop GUI |
 
 ## Installation
 
 ```bash
-# Clone or download the repository
 cd Autotune_program
-
-# Install dependencies
 pip install -r requirements.txt
 ```
 
 ---
 
-## Usage
+## GUI usage (Ableton workflow)
+
+```bash
+python run_gui.py        # or: python -m autotune --gui
+```
+
+1. **Export / locate the clip.** In Ableton, either drag the audio clip from
+   the Live browser onto the Autotune window, or right-click the clip →
+   *Show in Explorer/Finder* and drag the file in. (You can also click the
+   drop zone to browse.)
+2. **Set the parameters.** Choose the **Key**, the **Scale** and the
+   correction **Speed** (0 = off, 1 = instant snap / T-Pain effect).
+3. **Press Process.** A progress bar tracks the work; processing time is
+   roughly comparable to the clip duration.
+4. **Drag the result back.** When done, a green result chip appears: drag it
+   straight onto an Ableton track (or use *Show in folder*). The corrected
+   file is saved as `<name>_autotuned.wav` next to the input file.
+
+---
+
+## CLI usage
 
 ```
-python autotune.py <input_file> <key> [--scale SCALE] [--speed 0.0-1.0] [--output OUTPUT]
+python -m autotune <input_file> <key> [--scale SCALE] [--speed 0.0-1.0] [--output OUTPUT]
 ```
 
 ### Examples
 
 ```bash
 # Basic correction: voice in C major
-python autotune.py voice.wav C
+python -m autotune voice.wav C
 
 # T-Pain effect (instant snap, pentatonic scale)
-python autotune.py voice.wav A --scale pentatonic --speed 1.0
+python -m autotune voice.wav A --scale pentatonic --speed 1.0
 
 # Subtle, natural-sounding correction
-python autotune.py voice.wav F# --scale minor --speed 0.3
+python -m autotune voice.wav F# --scale minor --speed 0.3
 
 # Specify output file
-python autotune.py track.mp3 G --scale major --speed 0.6 --output corrected.wav
-
-# Blues scale with Ab root
-python autotune.py take.wav Ab --scale blues --speed 0.8
+python -m autotune track.mp3 G --scale major --speed 0.6 --output corrected.wav
 ```
 
----
+### Parameters
 
-## Parameters
-
-### Positional arguments
-
-| Parameter | Description |
-|-----------|-------------|
-| `input_file` | Input audio file (`.wav`, `.mp3`, `.flac`, `.ogg`, …) |
-| `key` | Reference key (see table below) |
-
-### Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `input_file` | — | Input audio file (`.wav`, `.mp3`, `.flac`, `.ogg`, …) |
+| `key` | — | Root key (see table below) |
 | `--scale` | `major` | Scale type (see scale table below) |
-| `--speed` | `0.5` | Correction speed: `0.0` = no correction, `1.0` = instant snap (robotic effect) |
-| `--output` / `-o` | `<filename>_autotuned.wav` | Output file path |
+| `--speed` | `0.5` | Correction speed: `0.0` = no correction, `1.0` = instant snap |
+| `--output` / `-o` | `<name>_autotuned.wav` | Output file path |
 
-### Supported keys (`key`)
+### Supported keys
 
 ```
 C   C#   D   D#   E   F   F#   G   G#   A   A#   B
                               (also: Bb  Eb  Ab  Db  Gb)
 ```
 
-### Available scales (`--scale`)
+### Available scales
 
 | Value | Notes (from C) | Description |
 |-------|----------------|-------------|
@@ -104,62 +187,61 @@ C   C#   D   D#   E   F   F#   G   G#   A   A#   B
 
 ---
 
+## Using the engine from Python
+
+```python
+from autotune import process_file
+
+out = process_file(
+    "voice.wav", "A",
+    scale="minor",
+    speed=0.7,
+    progress=lambda fraction, stage: print(f"{fraction:4.0%} {stage}"),
+)
+print("written:", out)
+```
+
+`process_file` raises `autotune.AutotuneError` on invalid parameters or
+unreadable files — no `sys.exit`, no printing — so it is safe to embed in
+GUIs or servers.
+
+---
+
 ## How it works
 
 The process runs in three phases:
 
-### Phase 1 — Pitch detection
-The **pYIN** algorithm (`librosa.pyin`), a probabilistic variant of YIN, estimates the fundamental frequency (F0) of the signal frame by frame (2048-sample frames, 512-sample hop).
+1. **Pitch detection** — the **pYIN** algorithm (`librosa.pyin`) estimates the
+   fundamental frequency frame by frame (2048-sample frames, 512-sample hop).
+2. **Correction computation** — each voiced frame is mapped to the nearest
+   note of the target scale (`shift = 12 × log₂(f_target / f_detected)`),
+   scaled by `speed`, and the resulting curve is smoothed to avoid artifacts.
+3. **Pitch shifting via overlap-add** — the signal is processed in
+   overlapping ~0.37 s chunks, each shifted by its average correction and
+   blended back with Hann windows.
 
-### Phase 2 — Correction computation
-For each detected voiced frame:
-1. The **nearest note** belonging to the target scale is found
-2. The semitone shift is computed: `shift = 12 × log₂(f_target / f_detected)`
-3. The shift is **scaled by `--speed`** (blend between 0 and full correction)
-4. The shift curve is **smoothed** with a uniform filter (smoother at low speed, snappier at high speed) to avoid artifacts
-
-### Phase 3 — Pitch shifting via overlap-add
-The signal is processed in **overlapping chunks** (32 hops each, ~0.37 s):
-- Each chunk is pitch-shifted by the chunk's average shift value
-- Chunks are blended back using **Hann windows** (overlap-add) to ensure smooth, artifact-free transitions
+The output file is always **WAV PCM 16-bit** at the input's sample rate.
 
 ---
 
-## Supported audio formats
+## Tests
 
-All formats supported by `librosa` + `soundfile` are accepted as input:
+```bash
+pip install pytest
+pytest tests/
+```
 
-- `.wav` — recommended (lossless)
-- `.mp3`, `.flac`, `.ogg`, `.aiff`, `.m4a`
-
-The output file is always saved as **WAV PCM 16-bit**.
+The suite covers key/scale parsing, scale quantisation, parameter validation,
+progress reporting, and an end-to-end check that a synthetically detuned tone
+is pulled back onto the target note.
 
 ---
 
 ## Performance notes
 
 - The bottleneck is **pitch shifting** (per-chunk calls to `librosa.effects.pitch_shift`)
-- Indicative processing times on a modern CPU (Intel i7 / Apple M1):
-
-| Audio duration | Processing time |
-|---------------|----------------|
-| 30 s | ~15–25 s |
-| 3 min | ~2–4 min |
-| 10 min | ~7–12 min |
-
-- **High sample rate** files (96 kHz) are slower; the signal is loaded at its native sample rate
-- For batch processing or long files, consider downsampling to 44100 Hz before processing
-
----
-
-## Project structure
-
-```
-Autotune_program/
-├── autotune.py        # Main application
-├── requirements.txt   # Python dependencies
-└── README.md          # This file
-```
+- Indicative processing times on a modern CPU: ~15–25 s for 30 s of audio
+- High-sample-rate files (96 kHz) are slower; the signal is loaded at its native sample rate
 
 ---
 
