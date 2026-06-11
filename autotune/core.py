@@ -227,10 +227,13 @@ def process_file(
     shifts = compute_shifts(y, sr, scale_pcs, speed)
 
     # apply_shifts reports 0-1 over its chunks; map onto the 0.40-0.98 band.
-    apply_shifts_progress: Optional[ProgressFn] = None
-    if progress:
-        apply_shifts_progress = lambda f, s: report(0.40 + f * 0.58, s)
-    y_out = apply_shifts(y, sr, shifts, progress=apply_shifts_progress)
+    def apply_shifts_progress(fraction: float, stage: str) -> None:
+        report(0.40 + fraction * 0.58, stage)
+
+    y_out = apply_shifts(
+        y, sr, shifts,
+        progress=apply_shifts_progress if progress else None,
+    )
 
     report(0.98, "Saving output")
     sf.write(str(out), y_out, sr, subtype="PCM_16")

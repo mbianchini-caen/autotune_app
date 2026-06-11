@@ -6,6 +6,9 @@ from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
+# Make the repo root importable regardless of where the script is run from.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import numpy as np
 import soundfile as sf
 from PySide6.QtWidgets import QApplication
@@ -42,7 +45,6 @@ poll = QTimer()
 poll.timeout.connect(check)
 poll.start(200)
 
-bail = QTimer()
-bail.singleShot(120_000, lambda: (print("SMOKE_TIMEOUT"), app.exit(2)))
+QTimer.singleShot(120_000, lambda: (print("SMOKE_TIMEOUT"), app.exit(2)))
 
 sys.exit(app.exec())

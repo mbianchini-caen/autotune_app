@@ -10,6 +10,21 @@ audio track and the correction is applied while the audio plays.
 
 ## How it works
 
+```
+ audio in ──┬──────────────────────────────────────────────┐
+            │                                              │ (dry)
+            ▼                                              │
+   channel average (mono)                                  │
+            ▼                                              ▼
+   PitchDetector (YIN)            PitchShifter ──────► mix ──► audio out
+     f0 + voiced flag               ratio = 2^(shift/12)
+            ▼                              ▲
+   nearest scale note                      │
+     (Key + Scale params)                  │
+            ▼                              │
+   one-pole glide (Retune Speed) ── shift ─┘
+```
+
 | Stage | Technique |
 |-------|-----------|
 | Pitch detection | Simplified YIN (CMNDF + absolute threshold + parabolic refinement) on a ~46 ms sliding window, input decimated ×2 |

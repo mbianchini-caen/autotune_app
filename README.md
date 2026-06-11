@@ -14,6 +14,53 @@ A Python application for **automatic pitch correction (autotune)** of audio file
 
 ---
 
+## Architecture
+
+The project contains **two independent implementations** of the same musical
+idea (snap the detected pitch to the nearest note of a key/scale), optimised
+for two different workflows:
+
+```
+                            ┌──────────────────────────────────────────┐
+                            │            Musical model                  │
+                            │  12 notes · 6 scales · nearest-note snap  │
+                            │  Python: autotune/core.py                 │
+                            │  C++:    vst3/src/Scales.h (mirror)       │
+                            └─────────────┬────────────────────────────┘
+                                          │
+            ┌─────────────────────────────┴─────────────────────────────┐
+            │                                                           │
+   OFFLINE — Python (clip-based)                              REAL-TIME — C++/JUCE (track insert)
+            │                                                           │
+┌───────────▼─────────────────┐                       ┌─────────────────▼────────────────┐
+│ autotune/core.py            │                       │ vst3/src/PluginProcessor         │
+│  DSP engine                 │                       │  VST3 audio callback             │
+│  · librosa pYIN (accurate,  │                       │  · PitchDetector.h               │
+│    slow, ~46 ms frames)     │                       │    simplified YIN, ~46 ms window │
+│  · nearest scale note       │                       │  · nearest scale note + one-pole │
+│  · overlap-add pitch shift  │                       │    glide (Retune Speed)          │
+│  · progress callbacks,      │                       │  · PitchShifter.h                │
+│    exceptions (no I/O UI)   │                       │    dual-tap delay line, ~20 ms   │
+└───────┬─────────────┬───────┘                       │    latency (host-compensated)    │
+        │             │                               └─────────────────┬────────────────┘
+┌───────▼──────┐ ┌────▼─────────────┐                 ┌─────────────────▼────────────────┐
+│ cli.py       │ │ gui.py (PySide6) │                 │ PluginEditor                     │
+│ python -m    │ │ drag & drop      │                 │ Key/Scale/Speed/Mix + detected-  │
+│ autotune     │ │ clip ↔ Ableton   │                 │ note readout                     │
+└──────────────┘ └──────────────────┘                 └──────────────────────────────────┘
+
+        Ableton workflow:                                    Ableton workflow:
+        export clip → process → drag result back             insert on track → sing → hear
+                                                             correction live
+```
+
+Why two implementations? The Python engine (pYIN + phase-vocoder shifting) is
+accurate but far too slow and block-oriented for a live audio callback; the
+C++ side trades some accuracy for guaranteed real-time behaviour. The note
+tables and scale definitions are kept identical on both sides.
+
+---
+
 ## Project structure
 
 ```

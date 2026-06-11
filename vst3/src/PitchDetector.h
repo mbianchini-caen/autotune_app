@@ -116,7 +116,7 @@ private:
                     // Walk down to the local minimum of this dip.
                     while (bestTau + 1 <= tauMax)
                     {
-                        float next = computeSingleTau (x, n, bestTau + 1, runningSum, bestTau);
+                        float next = extendCmndf (x, n, bestTau + 1, runningSum);
                         if (next < cmndf[(size_t) bestTau])
                         {
                             cmndf[(size_t) (bestTau + 1)] = next;
@@ -159,7 +159,7 @@ private:
     }
 
     // Extend the CMNDF by one lag (used while walking down a dip).
-    float computeSingleTau (const float* x, int n, int tau, float& runningSum, int /*prevTau*/)
+    float extendCmndf (const float* x, int n, int tau, float& runningSum)
     {
         float diff = 0.0f;
         for (int i = 0; i < n; ++i)

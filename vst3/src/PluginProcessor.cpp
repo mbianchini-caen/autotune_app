@@ -58,6 +58,7 @@ void AutotuneProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         s.prepare (sampleRate);
 
     monoScratch.setSize (1, samplesPerBlock);
+    dryScratch.setSize (getTotalNumInputChannels(), samplesPerBlock);
     smoothedShift = 0.0f;
 
     if (! shifters.empty())
@@ -114,26 +115,25 @@ void AutotuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     currentShiftSemis.store (smoothedShift);
 
     const float ratio = std::pow (2.0f, smoothedShift / 12.0f);
+    const bool needDry = mix < 1.0f;
+
+    if (needDry)
+        dryScratch.makeCopyOf (buffer, true);
 
     for (int ch = 0; ch < numChannels; ++ch)
     {
-        float* data = buffer.getWritePointer (ch);
-
-        if (mix < 1.0f)
-        {
-            // Keep a dry copy to blend after shifting.
-            monoScratch.setSize (1, numSamples, false, false, true);
-            monoScratch.copyFrom (0, 0, data, numSamples);
-        }
-
         shifters[(size_t) ch].setRatio (ratio);
-        shifters[(size_t) ch].process (data, numSamples);
+        shifters[(size_t) ch].process (buffer.getWritePointer (ch), numSamples);
+    }
 
-        if (mix < 1.0f)
+    if (needDry)
+    {
+        for (int ch = 0; ch < numChannels; ++ch)
         {
-            const float* dry = monoScratch.getReadPointer (0);
+            float* wet = buffer.getWritePointer (ch);
+            const float* dry = dryScratch.getReadPointer (ch);
             for (int i = 0; i < numSamples; ++i)
-                data[i] = mix * data[i] + (1.0f - mix) * dry[i];
+                wet[i] = mix * wet[i] + (1.0f - mix) * dry[i];
         }
     }
 }

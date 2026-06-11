@@ -43,8 +43,9 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     PitchDetector detector;
-    std::vector<PitchShifter> shifters;   // one per channel
-    juce::AudioBuffer<float> monoScratch;
+    std::vector<PitchShifter> shifters;     // one per channel
+    juce::AudioBuffer<float> monoScratch;   // mono analysis signal for the detector
+    juce::AudioBuffer<float> dryScratch;    // pre-shift copy for the dry/wet mix
 
     float smoothedShift = 0.0f;
     float shiftAlpha = 1.0f;

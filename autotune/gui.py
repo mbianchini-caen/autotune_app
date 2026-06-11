@@ -12,6 +12,7 @@ Launch with:  python -m autotune --gui   (or run_gui.py)
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -205,7 +206,6 @@ class ResultChip(QFrame):
 
     def _reveal(self) -> None:
         if self._path:
-            import subprocess
             if sys.platform == "win32":
                 subprocess.Popen(["explorer", "/select,", str(self._path)])
             elif sys.platform == "darwin":
