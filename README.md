@@ -7,6 +7,10 @@ A Python application for **automatic pitch correction (autotune)** of audio file
 > processing is done offline on audio clips. The GUI is built around a simple
 > drag & drop workflow with Ableton: drag a clip in, process, drag the result
 > back onto a track.
+>
+> A **real-time VST3 plugin** (C++/JUCE, insertable directly on an Ableton
+> track) is being developed in [`vst3/`](vst3/README.md) — see its README
+> for build and install instructions.
 
 ---
 
@@ -21,8 +25,11 @@ Autotune_program/
 │   ├── cli.py          # Command-line interface
 │   └── gui.py          # PySide6 desktop GUI
 ├── run_gui.py          # Double-click GUI launcher
+├── Autotune.bat        # Double-click launcher (no console window)
 ├── tests/
-│   └── test_core.py    # Unit + end-to-end tests for the DSP engine
+│   ├── test_core.py    # Unit + end-to-end tests for the DSP engine
+│   └── smoke_gui.py    # Headless GUI smoke test (run manually)
+├── vst3/               # Real-time VST3 plugin (C++/JUCE) — see vst3/README.md
 ├── requirements.txt
 └── README.md
 ```

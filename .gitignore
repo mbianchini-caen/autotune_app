@@ -7,3 +7,4 @@ build/
 dist/
 .venv/
 venv/
+vst3/build/
