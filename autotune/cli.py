@@ -87,14 +87,16 @@ def main(argv: list[str] | None = None) -> None:
     speed_label = ("instant snap" if args.speed == 1.0
                    else "natural" if args.speed <= 0.4 else "medium")
 
-    print(f"\n{'─'*52}")
+    # Plain ASCII output: Windows consoles often default to cp1252,
+    # which cannot encode box-drawing characters.
+    print(f"\n{'-'*52}")
     print(f"  autotune")
-    print(f"{'─'*52}")
+    print(f"{'-'*52}")
     print(f"  Input  : {input_path}")
     print(f"  Key    : {core.NOTES[root]} {args.scale}  ({notes})")
     print(f"  Speed  : {args.speed}  ({speed_label})")
     print(f"  Output : {output_path}")
-    print(f"{'─'*52}\n")
+    print(f"{'-'*52}\n")
 
     last_stage = ""
 
@@ -102,7 +104,8 @@ def main(argv: list[str] | None = None) -> None:
         nonlocal last_stage
         if stage != last_stage:
             last_stage = stage
-            print(f"  [{fraction*100:3.0f}%] {stage}…")
+            suffix = "" if fraction >= 1.0 else "..."
+            print(f"  [{fraction*100:3.0f}%] {stage}{suffix}")
 
     try:
         out = core.process_file(
@@ -116,7 +119,7 @@ def main(argv: list[str] | None = None) -> None:
     except core.AutotuneError as exc:
         sys.exit(f"[error] {exc}")
 
-    print(f"\n  Saved → {out}")
+    print(f"\n  Saved -> {out}")
     print("  Done!\n")
 
 

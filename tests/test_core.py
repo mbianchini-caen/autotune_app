@@ -85,10 +85,14 @@ def _write_sine(path, freq, sr=22050, duration=2.0):
 
 
 def test_process_file_corrects_detuned_tone(tmp_path):
-    """A tone 50 cents flat of A4 must land on A4 with speed=1.0."""
+    """A tone 30 cents flat of A4 must land on A4 with speed=1.0.
+
+    30 cents (not 50) so the nearest scale note is unambiguously A4:
+    at exactly -50 cents the tone is equidistant from G#4, also in A major.
+    """
     import librosa
 
-    detuned = 440.0 * 2 ** (-0.5 / 12)  # quarter tone below A4 (~427.5 Hz)
+    detuned = 440.0 * 2 ** (-0.3 / 12)  # 30 cents below A4 (~432.4 Hz)
     wav = _write_sine(tmp_path / "detuned.wav", detuned)
 
     out = core.process_file(wav, "A", scale="major", speed=1.0)
@@ -99,7 +103,7 @@ def test_process_file_corrects_detuned_tone(tmp_path):
         y, fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C7"), sr=sr
     )
     detected = np.nanmedian(f0[voiced]) if np.any(voiced) else np.nan
-    # Within 20 cents of A4 counts as corrected (was 50 cents off).
+    # Within 20 cents of A4 counts as corrected (was 30 cents off).
     cents_off = 1200 * np.log2(detected / 440.0)
     assert abs(cents_off) < 20, f"detected {detected:.1f} Hz, {cents_off:+.0f} cents"
 
